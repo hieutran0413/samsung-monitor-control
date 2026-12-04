@@ -1,235 +1,64 @@
-# Samsung ViewFinity S9 Hardware Brightness Control for macOS
+# Samsung Monitor Control
 
-> **Điều khiển độ sáng đèn nền vật lý (Real Hardware Backlight 0–50) cho màn hình Samsung ViewFinity S9 (5K) và các dòng Samsung Smart Monitor trên macOS thông qua giao thức Samsung IP Control (Cổng 1516).**
+Control the hardware backlight, audio, and picture settings of a Samsung ViewFinity S9 from the macOS menu bar. If you use additional DDC/CI displays, you can adjust their supported controls from the same app.
 
-[![macOS](https://img.shields.io/badge/macOS-12.0%2B-blue.svg)](https://apple.com/macos)
-[![Python](https://img.shields.io/badge/python-3.8%2B-green.svg)](https://python.org)
-[![Swift](https://img.shields.io/badge/swift-5.9%2B-orange.svg)](https://swift.org)
-[![BetterDisplay](https://img.shields.io/badge/integration-BetterDisplay-purple.svg)](https://github.com/waydabber/BetterDisplay)
+[Download Samsung Monitor Control 2.0 for Apple silicon](https://github.com/hieutran0413/samsung-monitor-control/releases/download/v2.0.0/Samsung-Monitor-Control-2.0-macOS-arm64.zip)
 
----
+## Install and pair your S9
 
-## 📌 Mục lục
+The downloadable build requires **macOS 14 or later**, an **Apple silicon Mac**, and `/usr/bin/python3`. If macOS prompts you to install the Command Line Tools when you run `/usr/bin/python3 --version`, complete that installation first.
 
-1. [Tại sao dự án này ra đời?](#-tại-sao-dự-án-này-ra-đời)
-2. [Sự thật về DDC/CI và DisplayBuddy](#-sự-thật-về-ddcci-và-displaybuddy)
-3. [Kiến trúc giải pháp: Samsung IP Control (Port 1516)](#-kiến-trúc-giải-pháp-samsung-ip-control-port-1516)
-4. [Các phương thức sử dụng](#-các-phương-thức-sử-dụng)
-   - [Phương án 1: Tích hợp BetterDisplay (Khuyên dùng)](#phương-án-1-tích-hợp-betterdisplay-khuyên-dùng---trải-nghiệm-native)
-   - [Phương án 2: Ứng dụng Menu Bar macOS (Native Swift)](#phương-án-2-ứng-dụng-menu-bar-macos-native-swift--swiftui)
-   - [Phương án 3: Python CLI (Dành cho Raycast / Alfred / Terminal)](#phương-án-3-python-cli)
-5. [Cấu hình trên màn hình Samsung ViewFinity S9](#-cấu-hình-trên-màn-hình-samsung-viewfinity-s9)
-6. [Hướng dẫn ghép nối (Pairing) & Lấy AccessToken](#-hướng-dẫn-ghép-nối-pairing--lấy-accesstoken)
-7. [Cấu hình chi tiết trong BetterDisplay](#-cấu-hình-chi-tiết-trong-betterdisplay)
-8. [Biên dịch và cài đặt ứng dụng Menu Bar](#-biên-dịch-và-cài-đặt-ứng-dụng-menu-bar)
-9. [Xử lý sự cố (Troubleshooting)](#-xử-lý-sự-cố-troubleshooting)
+1. Unzip the download, move **Samsung Monitor Control.app** to **Applications**, and open it. The app lives in the menu bar.
+2. Connect your Mac and S9 to the same local network. On the S9, open **All Settings → Connection → Network → Expert Settings** and enable **IP Remote** and **Power On with Mobile**.
+3. Find the S9’s address under **Network Status → IP Settings**. Keep the display on the Mac’s video input so you can see the pairing prompt.
+4. In the app, open **Cài đặt → Kết nối** (Settings → Connection), enter the S9’s IP address, and click **Ghép nối** (Pair). Choose **Allow** on the display when prompted. Grant local-network access if macOS asks.
 
----
+The downloadable app is an ad-hoc-signed, unnotarized build. macOS may block the first launch. The app interface uses Vietnamese labels.
 
-## 🎯 Tại sao dự án này ra đời?
+## Everyday controls
 
-Màn hình **Samsung ViewFinity S9 (S90PC - 5K)** là một trong những lựa chọn thay thế tốt nhất cho Apple Studio Display với tấm nền 5K sắc nét, lớp phủ chống chói Matte và tích hợp hệ điều hành Tizen Smart TV.
+| What you want to do | Where to go |
+| --- | --- |
+| Set brightness or volume across available displays | Use the two sliders in the menu bar. When displays have different levels, `≈` marks the current average. Dragging sets a common percentage. |
+| Adjust each display separately | Use the arrows beside the sliders to open **Màn hình** (Displays) or **Âm thanh** (Audio). |
+| Adjust the S9’s picture | Open **Hình ảnh S9** (S9 Picture) to select a color space, change Game Mode, or fine-tune contrast, color, sharpness, tint, and black level. |
+| Control the S9 remotely | Open **Remote** from the menu bar. The optional keyboard controls are active while Remote is open. The menu bar also offers a sharpness refresh and a power-off action with confirmation. Use the physical remote to turn the S9 back on. |
+| Use the Mac’s brightness and media keys | Enable them under **Phím tắt** (Shortcuts) and grant Accessibility permission when prompted. The keys target the supported display under the pointer. |
+| Disconnect or recover a DDC display | Open **Màn hình** (Displays) for the available disconnect and reconnect actions. |
 
-Tuy nhiên, trải nghiệm trên macOS lại gặp phải rào cản lớn:
-- **macOS không cho phép điều khiển độ sáng màn hình ngoài** nếu không phải màn hình chính hãng của Apple (Studio Display / Pro Display XDR) hoặc màn hình hợp tác độc quyền (LG UltraFine qua Apple USB-HID).
-- Các thanh trượt độ sáng trong **Control Center** của macOS bị khóa cứng (chỉ áp dụng cho màn hình tích hợp của MacBook).
+The S9 uses Samsung IP Control over the local network. Additional displays use DDC/CI. Brightness and volume availability depend on the display, cable, and adapter. The S9’s picture settings, remote, and audio output selection are specific to the Samsung connection.
 
----
+## Troubleshooting
 
-## 🔍 Sự thật về DDC/CI và DisplayBuddy
+- **The pairing prompt does not appear.** Check the IP address and the S9’s network settings. Switch the S9 back to the Mac input, then pair again.
+- **The app cannot reach the S9.** Check that both devices are on the same network. If macOS shows a Local Network permission for the app, verify it under **System Settings → Privacy & Security → Local Network**. If the S9’s address changed, update it under **Kết nối** and pair again.
+- **A DDC control is missing.** Check the display’s DDC/CI setting and try refreshing from **Cài đặt**. The app shows controls only when it can read the corresponding capability.
 
-Rất nhiều người dùng Mac khi mua ViewFinity S9 đã thử các giải pháp phổ biến và thất vọng:
+## CLI and BetterDisplay
 
-| Giải pháp | Cơ chế hoạt động | Kết quả trên Samsung ViewFinity S9 |
-| :--- | :--- | :--- |
-| **MonitorControl / Lunar / DDC tiêu chuẩn** | Gửi lệnh VESA MCCS (`0x10`) qua kênh DDC/CI trên cáp DisplayPort/Thunderbolt | ❌ **Thất bại hoàn toàn.** Samsung đã tắt hoàn toàn kênh nhận lệnh DDC/CI phần cứng trên firmware của dòng màn hình thông minh. |
-| **DisplayBuddy (kết nối WiFi Tizen)** | Kết nối WebSocket vào cổng `8002` (cổng điều khiển Smart TV thông thường) | ⚠️ **Chỉ là giảm độ sáng giả lập (Software Dimming).** Cổng 8002 không có API điều khiển đèn nền phần cứng; app âm thầm phủ một lớp đen mờ lên màn hình, làm bệt màu đen và mất độ tương phản gốc của panel 5K. |
-| **Samsung IP Control (Dự án này)** | Kết nối HTTPS JSON-RPC 2.0 vào cổng **TCP 1516** | ✅ **100% Đèn nền phần cứng (Hardware Backlight).** Thay đổi trực tiếp giá trị `backlight` từ `0` đến `50` trong chip điều khiển của Tizen, tiết kiệm điện năng và bảo toàn độ chính xác màu sắc. |
+The Python CLI can pair with the S9 and control it independently:
 
----
-
-## ⚡ Kiến trúc giải pháp: Samsung IP Control (Port 1516)
-
-Samsung trang bị giao thức chuyên nghiệp **Samsung IP Control G2** trên cổng `1516` (thường dành cho các hệ thống tự động hóa nhà cao cấp như Crestron, Control4, Savant):
-
-```
-+-------------------------------------------------------------------------+
-|                              macOS Host                                 |
-|                                                                         |
-|  [F1/F2 Keys] ---> [BetterDisplay]                                      |
-|                            | (Gọi lệnh qua Custom Control)              |
-|  [Menu Bar App] ---> [samsung_ipc.py]                                    |
-|                            |                                            |
-|                            v                                            |
-|         HTTPS JSON-RPC 2.0 (TLS tự ký, Port 1516)                      |
-|         Method: "backlightControl" { "backlight": 0..50 }               |
-+----------------------------+--------------------------------------------+
-                             |
-                      (WiFi / LAN Nội bộ)
-                             |
-                             v
-+-------------------------------------------------------------------------+
-|                  Samsung ViewFinity S9 (Tizen OS)                       |
-|                                                                         |
-|  [TCP 1516 Daemon] ---> [Tizen Backlight Controller] ---> [LED Backlight]|
-+-------------------------------------------------------------------------+
+```sh
+python3 samsung_ipc.py pair 192.168.1.40  # Replace with your display's IP
+python3 samsung_ipc.py status
+python3 samsung_ipc.py set 35             # Hardware backlight scale of 0–50
+python3 samsung_ipc.py volume 60          # Volume scale of 0–100
+python3 samsung_ipc.py --help
 ```
 
----
+See the [BetterDisplay integration guide](docs/guides/BETTERDISPLAY_INTEGRATION.md) for script setup and the [pairing guide](docs/guides/PAIRING_AND_TOKENS.md) for pairing and token storage.
 
-## 🚀 Các phương thức sử dụng
+## Build from source
 
-### Phương án 1: Tích hợp BetterDisplay (Khuyên dùng - Trải nghiệm Native)
-- Sử dụng phím **F1 / F2** trên bàn phím Mac để tăng giảm độ sáng.
-- Hiển thị **OSD biểu tượng mặt trời** native của macOS.
-- Tự động đồng bộ độ sáng theo cảm biến ánh sáng của MacBook (**Ambient Light Sensor Sync**).
-- Xem chi tiết: [Hướng dẫn cấu hình BetterDisplay](docs/guides/BETTERDISPLAY_INTEGRATION.md).
+Use macOS 14 or later and Swift 6 or later. Check out [SettingsDesignKit](https://github.com/hieutran0413/SettingsDesignKit) next to this repository, or set `SETTINGS_DESIGN_KIT_PATH` to its local path.
 
-### Phương án 2: Ứng dụng Menu Bar macOS (Native Swift + SwiftUI)
-- Ứng dụng menu bar native AppKit + SwiftUI, dùng Button, Slider, Picker, TabView và GroupBox hệ thống.
-- Nút **Tắt màn hình** nằm cố định ở header, gửi `power off` đúng hợp đồng CLI; có trạng thái chờ và chống bấm lặp.
-- Bốn tab: **Nhanh** (đèn nền/âm lượng), **Hình ảnh** (profile/Game Mode/chỉnh màu), **Remote**, **Kết nối** (pairing/IP/nguồn vào/USB).
-- Shortcut remote chỉ hoạt động trong app, ở tab Remote sau khi bật chế độ bàn phím; không nhận phím từ app khác.
-- Bản 2026-10-18 đã build/cài và qua test hợp đồng power bằng mock; nghiệm thu UI và tắt màn hình vật lý còn mở. [Audit và giới hạn kiểm chứng](docs/audits/2026-10-18-native-ui/AUDIT.md).
-- Xem chi tiết: [Hướng dẫn Standalone Mac App](docs/guides/STANDALONE_MAC_APP.md).
-
-### Phương án 3: Python CLI Đa Năng
-Hỗ trợ đầy đủ các tính năng phần cứng, tích hợp dễ dàng vào Raycast Script Commands, Alfred Workflow, hoặc macOS Shortcuts:
-```bash
-# 1. Điều khiển độ sáng đèn nền thật (0-50)
-python3 samsung_ipc.py get                  # Đọc độ sáng hiện tại
-python3 samsung_ipc.py set 35               # Đặt độ sáng mức 35
-python3 samsung_ipc.py up / down            # Tăng / Giảm 5 mức
-
-# 2. Điều khiển Game Mode (Low Latency)
-python3 samsung_ipc.py game-mode            # Xem trạng thái Game Mode
-python3 samsung_ipc.py game-mode on         # Bật Game Mode (giảm độ trễ tối đa)
-python3 samsung_ipc.py game-mode off        # Tắt Game Mode (chuẩn màu đồ họa)
-python3 samsung_ipc.py game-mode auto       # Chế độ tự động
-
-# 3. Chỉnh thông số hình ảnh phần cứng
-python3 samsung_ipc.py contrast 45          # Đặt độ tương phản (0-50)
-python3 samsung_ipc.py sharpness 10         # Đặt độ sắc nét (0-20)
-
-# 4. Điều khiển âm thanh & loa màn hình
-python3 samsung_ipc.py sound-mode Music     # Đổi chế độ âm thanh (Standard/Game/Music/Movie/Amplify/Adaptive)
-python3 samsung_ipc.py volume 60            # Đặt âm lượng loa 60%
-python3 samsung_ipc.py mute toggle          # Bật/tắt tiếng loa màn hình
-
-# 5. Phím điều khiển từ xa & Nguồn
-python3 samsung_ipc.py key menu             # Gửi phím remote (enter, return, firstScreen, cursorUp...)
-python3 samsung_ipc.py power off            # Tắt màn hình thật
-python3 samsung_ipc.py status               # Xuất toàn bộ trạng thái hiện tại dưới dạng JSON
+```sh
+./build.sh --build-only  # Creates build/Samsung Monitor Control.app
+./build.sh              # Builds, installs in /Applications, and launches
 ```
 
----
+The build bundles SettingsDesignKit resources and the `m1ddc` helper. It uses an available Apple Development identity or an ad-hoc signature. Set `CODE_SIGN_IDENTITY` to override that choice.
 
-## 📺 Cấu hình trên màn hình Samsung ViewFinity S9
-
-Để màn hình chấp nhận kết nối qua cổng 1516, bạn bắt buộc phải bật 2 tính năng sau trên màn hình:
-
-1. Dùng Remote điều khiển của màn hình, bấm nút **Home/Settings**.
-2. Vào **All Settings (Tất cả cài đặt)** $\rightarrow$ **Connection (Kết nối)** $\rightarrow$ **Network (Mạng)** $\rightarrow$ **Expert Settings (Cài đặt chuyên môn)**.
-3. Bật **IP Remote** sang trạng thái **ON (Bật)**.
-4. Bật **Power On with Mobile** sang trạng thái **ON (Bật)**.
-5. Kiểm tra địa chỉ IP của màn hình tại: **Network $\rightarrow$ Network Status $\rightarrow$ IP Settings** (Ví dụ: `192.168.x.x`).
-
-> ⚠️ **LƯU Ý QUAN TRỌNG:** Màn hình phải đang hiển thị hình ảnh từ máy Mac (ngõ Type-C / Thunderbolt). Nếu màn hình đang ở giao diện Tizen Home Screen hoặc đang chạy app YouTube/Netflix, cửa sổ popup xin cấp quyền sẽ không thể hiển thị đè lên màn hình!
-
----
-
-## 🔑 Hướng dẫn ghép nối (Pairing) & Lấy AccessToken
-
-Chỉ cần thực hiện **1 lần duy nhất**:
-
-1. Mở Terminal trên Mac và chạy lệnh pair:
-   ```bash
-   python3 samsung_ipc.py pair 192.168.x.x
-   ```
-   *(Thay bằng IP màn hình của bạn)*
-
-2. Nhìn lên góc trên bên phải màn hình Samsung S9, bạn sẽ thấy popup:
-   > **"Do you want to allow Mac to control this monitor?"**
-
-3. Dùng remote điều khiển của màn hình bấm **Allow (Cho phép)**.
-4. Terminal sẽ lập tức nhận Token và tự động lưu an toàn vào:
-   - `~/.samsung_monitor_control.json` (chế độ bảo mật `0600`)
-   - macOS Keychain (`service: samsung-ip-control`)
-
-5. Kiểm tra thử xem đèn nền có đổi thật hay không:
-   ```bash
-   python3 samsung_ipc.py set 10
-   python3 samsung_ipc.py set 40
-   ```
-
-Xem thêm chi tiết tại [Hướng dẫn Pairing & Token](docs/guides/PAIRING_AND_TOKENS.md).
-
----
-
-## 🎛️ Cấu hình chi tiết trong BetterDisplay
-
-Nếu bạn dùng BetterDisplay (bản Pro), hãy làm theo các bước sau để điều khiển bằng phím F1/F2:
-
-1. Mở **BetterDisplay Settings** $\rightarrow$ chọn màn hình **Samsung ViewFinity S9**.
-2. Chọn tab **Control** $\rightarrow$ cuộn xuống mục **Custom Control Integration** (hoặc External CLI Integration).
-3. Điền các thông số chuẩn xác như sau:
-
-| Mục thiết lập trong BetterDisplay | Giá trị cần điền |
-| :--- | :--- |
-| **Control method** | `External CLI / Script` |
-| **Action** | `Run shell script` |
-| **Shell script (zsh)** | `/usr/bin/python3 "/Volumes/My Data/Development/samsung-monitor-control/samsung_ipc.py" set [*:VALUE:*]` |
-| **Value format string** | `%.0f` |
-| **Get current value script** | `/usr/bin/python3 "/Volumes/My Data/Development/samsung-monitor-control/samsung_ipc.py" get` |
-| **Value multiplier** | `50.0` |
-| **Minimum / Maximum** | `0.0` / `1.0` (quy đổi sang dải 0–50) |
-| **Min time between actions** | `0.2s` |
-
-Sau khi áp dụng, bạn có thể chỉnh độ sáng bằng phím **F1/F2** trên bàn phím Apple, hiển thị OSD mặt trời chuẩn macOS!
-
-Xem hình ảnh và hướng dẫn chi tiết tại [Tài liệu BetterDisplay Integration](docs/guides/BETTERDISPLAY_INTEGRATION.md).
-
----
-
-## 🛠️ Biên dịch và cài đặt ứng dụng Menu Bar
-
-Ứng dụng dùng SettingsDesignKit và cần macOS 14 trở lên cùng bộ công cụ Swift 6 trở lên. Đặt checkout SettingsDesignKit cạnh thư mục dự án hoặc truyền đường dẫn qua biến môi trường `SETTINGS_DESIGN_KIT_PATH`.
-
-1. Di chuyển vào thư mục dự án và cấp quyền thực thi cho script:
-   ```bash
-   cd "/Volumes/My Data/Development/samsung-monitor-control"
-   chmod +x build.sh
-   ```
-
-2. Chạy script đóng gói tự động:
-   ```bash
-   ./build.sh
-   ```
-
-Script biên dịch bản release bằng SwiftPM, đóng gói tài nguyên SettingsDesignKit cùng các công cụ điều khiển, ký bằng chứng chỉ Apple Development nếu có, rồi cài vào `/Applications` và mở app. Có thể chỉ định chứng chỉ bằng `CODE_SIGN_IDENTITY`. Khi máy thiếu chứng chỉ, script dùng chữ ký ad-hoc.
-
-Dùng `./build.sh --build-only` để tạo `build/Samsung Monitor Control.app` và giữ nguyên bản đã cài.
-
----
-
-## 🔧 Xử lý sự cố (Troubleshooting)
-
-### 1. Lỗi `[Errno 65] No route to host`
-- **Nguyên nhân:** Tính năng bảo mật Local Network Privacy của macOS Sequoia (macOS 15+).
-- **Khắc phục:** Vào **System Settings $\rightarrow$ Privacy & Security $\rightarrow$ Local Network**, tìm **Terminal** hoặc **Samsung Monitor Control** và bật công tắc cho phép.
-
-### 2. Lỗi `Pairing timed out` hoặc không thấy popup Allow
-- **Nguyên nhân:** Màn hình đang ở Home Tizen hoặc màn hình khóa, hoặc chưa bật "IP Remote".
-- **Khắc phục:** Chuyển màn hình về nguồn phát của Mac (Thunderbolt), kiểm tra lại mục **Expert Settings $\rightarrow$ IP Remote = ON**, sau đó chạy lại lệnh pair.
-
-### 3. Đổi router WiFi hoặc IP màn hình bị nhảy
-- Nếu router cấp IP mới cho màn hình, bạn chỉ cần cập nhật IP mới:
-  ```bash
-  python3 samsung_ipc.py set-host <IP_MỚI>
-  ```
-  Hoặc mở **Cài đặt** từ menu bar, vào mục **Kết nối** để cập nhật địa chỉ IP và ghép nối lại.
-
----
-
-## 📄 License
-Phát hành dưới giấy phép MIT. Tự do sử dụng, chỉnh sửa và tích hợp.
+```sh
+python3 -m unittest discover -s tests -v
+```
