@@ -42,3 +42,33 @@ class RefreshSharpnessTests(unittest.TestCase):
                 with self.assertRaises(ipc.IPCError):
                     ipc.refresh_sharpness(target)
             write.assert_not_called()
+
+
+class SavedSharpnessTests(unittest.TestCase):
+    def test_matching_level_skips_write(self):
+        with patch.object(ipc, "HOST", "monitor"), \
+             patch.object(ipc, "get_sharpness", return_value=0), \
+             patch.object(ipc, "set_sharpness") as write:
+            self.assertEqual(ipc.restore_sharpness(0, "monitor"), 0)
+            write.assert_not_called()
+
+    def test_changed_level_is_written_and_verified(self):
+        with patch.object(ipc, "HOST", "monitor"), \
+             patch.object(ipc, "get_sharpness", side_effect=[6, 20]), \
+             patch.object(ipc, "set_sharpness") as write:
+            self.assertEqual(ipc.restore_sharpness(20, "monitor"), 20)
+            write.assert_called_once_with(20)
+
+    def test_new_host_is_never_written(self):
+        with patch.object(ipc, "HOST", "new-monitor"), \
+             patch.object(ipc, "set_sharpness") as write:
+            with self.assertRaises(ipc.IPCError):
+                ipc.restore_sharpness(10, "old-monitor", force=True)
+            write.assert_not_called()
+
+    def test_write_echo_does_not_verify_target(self):
+        with patch.object(ipc, "HOST", "monitor"), \
+             patch.object(ipc, "get_sharpness", return_value=5), \
+             patch.object(ipc, "set_sharpness", return_value=10):
+            with self.assertRaisesRegex(ipc.IPCError, "5.*10"):
+                ipc.restore_sharpness(10, "monitor", force=True)

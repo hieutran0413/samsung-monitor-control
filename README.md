@@ -2,7 +2,7 @@
 
 Control the hardware backlight, audio, and picture settings of a Samsung ViewFinity S9 from the macOS menu bar. If you use additional DDC/CI displays, you can adjust their supported controls from the same app.
 
-[Download Samsung Monitor Control 2.0 for Apple silicon](https://github.com/hieutran0413/samsung-monitor-control/releases/download/v2.0.0/Samsung-Monitor-Control-2.0-macOS-arm64.zip)
+[Download Samsung Monitor Control 2.1.0 for Apple silicon](https://github.com/hieutran0413/samsung-monitor-control/releases/download/v2.1.0/Samsung-Monitor-Control-2.1.0-macOS-arm64.zip)
 
 ## Screenshots
 
@@ -28,11 +28,11 @@ The downloadable app is an ad-hoc-signed, unnotarized build. macOS may block the
 | What you want to do | Where to go |
 | --- | --- |
 | Set brightness or volume across available displays | Use the two sliders in the menu bar. When displays have different levels, `≈` marks the current average. Dragging sets a common percentage. |
-| Adjust each display separately | Use the arrows beside the sliders to open **Màn hình** (Displays) or **Âm thanh** (Audio). |
-| Adjust the S9’s picture | Open **Hình ảnh S9** (S9 Picture) to select a color space, change Game Mode, or fine-tune contrast, color, sharpness, tint, and black level. |
+| Adjust each display separately | Use the arrows beside the sliders or **Từng màn hình** (Individual displays) to open per-display controls inside the menu bar panel. |
+| Adjust the S9’s picture | Open **Hình ảnh S9** (S9 Picture) to select a color space, change Game Mode, or fine-tune contrast, color, sharpness, tint, and black level. The app remembers a confirmed sharpness setting for the paired S9 and restores it after Mac wake or cable reconnect. |
 | Control the S9 remotely | Open **Remote** from the menu bar. The optional keyboard controls are active while Remote is open. The menu bar also offers a sharpness refresh and a power-off action with confirmation. Use the physical remote to turn the S9 back on. |
-| Use the Mac’s brightness and media keys | Enable them under **Phím tắt** (Shortcuts) and grant Accessibility permission when prompted. The keys target the supported display under the pointer. |
-| Disconnect or recover a DDC display | Open **Màn hình** (Displays) for the available disconnect and reconnect actions. |
+| Use the Mac’s brightness and media keys | Enable them under **Phím tắt** (Shortcuts) and grant Accessibility permission when prompted. Use F1/F2 for brightness, F10 for mute, and F11/F12 for volume. The keys target the supported display under the pointer and remain available when the app window is closed. |
+| Disconnect or recover a DDC display | Open **Màn hình đã ngắt** (Disconnected displays) in the menu bar panel to reconnect. Use **Màn hình** (Displays) in Settings to disconnect. |
 
 The S9 uses Samsung IP Control over the local network. Additional displays use DDC/CI. Brightness and volume availability depend on the display, cable, and adapter. The S9’s picture settings, remote, and audio output selection are specific to the Samsung connection.
 
@@ -42,7 +42,15 @@ The S9 uses Samsung IP Control over the local network. Additional displays use D
 - **The app cannot reach the S9.** Check that both devices are on the same network. If macOS shows a Local Network permission for the app, verify it under **System Settings → Privacy & Security → Local Network**. If the S9’s address changed, update it under **Kết nối** and pair again.
 - **A DDC control is missing.** Check the display’s DDC/CI setting and try refreshing from **Cài đặt**. The app shows controls only when it can read the corresponding capability.
 
-## CLI and BetterDisplay
+## BetterDisplay integration
+
+With BetterDisplay running, Samsung Monitor Control leaves brightness, volume, and mute controls and keyboard events to BetterDisplay. When BetterDisplay quits, the app reads the current hardware settings and applies any first key press received during that refresh. To use Samsung Monitor Control for those controls while BetterDisplay is running, enable **Ghi đè BetterDisplay** (Override BetterDisplay) under **Cài đặt → Phím tắt** (Settings → Shortcuts).
+
+To let BetterDisplay Pro control the S9’s hardware backlight, copy the set and get commands from the **BetterDisplay** section on the same page. Paste them into the S9’s hardware brightness Shell Script control integration in BetterDisplay. Use multiplier **50** and format `%.0f`, and enable the get action to read back the current brightness.
+
+The menu bar agent keeps shortcuts available while the interface is closed. macOS Accessibility permission and the current keyboard listener status are shown separately on the Shortcuts page.
+
+## CLI
 
 The Python CLI can pair with the S9 and control it independently:
 

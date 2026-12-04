@@ -3,7 +3,7 @@ import SettingsDesignKit
 import SwiftUI
 
 final class MonitorNavigation: ObservableObject {
-    enum QuickPage { case overview, remote }
+    enum QuickPage { case overview, devices, remote }
 
     @Published var quickPage: QuickPage = .overview
     @Published var settingsRoute: MonitorSettingsRoute = .displays
@@ -25,13 +25,13 @@ struct MonitorPopoverView: View {
     @ObservedObject var controller: DisplayBrightnessController
     @ObservedObject var navigation: MonitorNavigation
     let openSettings: (MonitorSettingsRoute?) -> Void
+    var contentHeightChanged: (CGFloat) -> Void = { _ in }
 
     private enum Adjustment {
         case brightness, volume
 
         var title: String { self == .brightness ? "Độ sáng" : "Âm lượng" }
         var icon: String { self == .brightness ? "sun" : "volume-2" }
-        var route: MonitorSettingsRoute { self == .brightness ? .displays : .audio }
     }
 
     private var refreshing: Bool { model.isLoading || controller.scanning }
@@ -52,12 +52,15 @@ struct MonitorPopoverView: View {
         Group {
             switch navigation.quickPage {
             case .overview: overview
+            case .devices: devices
             case .remote: remote
             }
         }
         .frame(width: 350)
         .padding(LayoutSpacing.s16)
+        .fixedSize(horizontal: false, vertical: true)
         .background(SettingsPalette.pageBg)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeightChanged($0) }
         .onChange(of: navigation.quickPage) { _, page in
             model.remoteTabActive = page == .remote
             navigation.confirmsPowerOff = false
@@ -83,7 +86,7 @@ struct MonitorPopoverView: View {
                 Menu {
                     Button("Kết nối màn hình…", action: { openSettings(.connection) })
                     Divider()
-                    Button("Thoát Samsung Monitor Control") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                    Button("Thoát Samsung Monitor Control") { exit(42) }.keyboardShortcut("q")
                 } label: {
                     SettingsIcon("ellipsis", size: 16)
                         .frame(minWidth: 24, minHeight: 24)
@@ -94,22 +97,44 @@ struct MonitorPopoverView: View {
                 .accessibilityLabel("Tùy chọn")
             }
 
-            SettingsSection(title: "Điều chỉnh chung") {
-                adjustmentRow(.brightness)
-                RowDivider()
-                adjustmentRow(.volume)
+            if controller.yieldsToBetterDisplay {
+                SettingsSection(title: "Điều chỉnh chung") {
+                    SettingsRow(title: "BetterDisplay đang điều khiển", icon: "monitor",
+                                detail: "Độ sáng, âm lượng và tắt tiếng.")
+                }
+            } else if hasBrightness || hasVolume {
+                SettingsSection(title: "Điều chỉnh chung") {
+                    if hasBrightness { adjustmentRow(.brightness) }
+                    if hasBrightness && hasVolume { RowDivider() }
+                    if hasVolume { adjustmentRow(.volume) }
+                }
+            } else if refreshing {
+                SettingsRow(title: "Đang dò màn hình", icon: "monitor")
             }
 
             SettingsSection(title: "Samsung ViewFinity S9") {
-                SettingsRow(title: "Kết nối", icon: "monitor") {
-                    HStack(spacing: LayoutSpacing.s8) {
-                        DSBadge(text: samsungStatus.title, tone: samsungStatus.tone, size: .small, showDot: true)
-                        DSIconButton(icon: "chevron-right", variant: .ghost,
-                                     accessibilityLabel: "Mở kết nối Samsung") { openSettings(.connection) }
+                if model.isConnected {
+                    SettingsRow(title: "Nguồn vào", icon: "monitor") {
+                        DSDropdown(
+                            options: [.init("USB-C", value: "USB-C"), .init("Mini DisplayPort", value: "Mini-DP")],
+                            selection: Binding(get: { model.inputSource }, set: model.setInputSource),
+                            width: 146
+                        )
+                        .accessibilityLabel("Nguồn vào Samsung")
+                        .disabled(!model.isReadyForControls)
+                    }
+                    RowDivider()
+                    samsungActions
+                } else {
+                    SettingsRow(title: samsungStatus.title, icon: "monitor") {
+                        if model.monitorIP.isEmpty {
+                            DSButton("Ghép nối", variant: .primary(), size: .small) { openSettings(.connection) }
+                        } else {
+                            DSButton("Kiểm tra lại", size: .small, action: refresh)
+                                .disabled(!canRefresh)
+                        }
                     }
                 }
-                RowDivider()
-                samsungActions
             }
 
             if !model.statusMessage.isEmpty || !controller.message.isEmpty {
@@ -124,13 +149,96 @@ struct MonitorPopoverView: View {
             }
 
             HStack(spacing: LayoutSpacing.s8) {
-                if !controller.disconnected.isEmpty {
-                    DSButton("Màn hình đã ngắt", icon: "cable") { openSettings(.displays) }
+                if hasBrightness || hasVolume || !controller.disconnected.isEmpty {
+                    DSButton(controller.disconnected.isEmpty ? "Từng màn hình" : "Màn hình đã ngắt",
+                             icon: "monitor") { navigation.quickPage = .devices }
                 }
                 Spacer()
                 DSButton("Cài đặt", icon: "settings") { openSettings(nil) }
                     .keyboardShortcut(",")
             }
+        }
+    }
+
+    private var hasBrightness: Bool { model.isConnected || !availableDDC(for: .brightness).isEmpty }
+    private var hasVolume: Bool { model.isConnected || !availableDDC(for: .volume).isEmpty }
+
+    private var devices: some View {
+        VStack(alignment: .leading, spacing: LayoutSpacing.s12) {
+            HStack(spacing: LayoutSpacing.s8) {
+                DSIconButton(icon: "chevron-left", variant: .ghost, accessibilityLabel: "Quay lại") {
+                    navigation.quickPage = .overview
+                }
+                PaneHeader(title: "Từng màn hình")
+            }
+            ViewThatFits(in: .vertical) {
+                deviceGroups
+                ScrollView { deviceGroups }.frame(height: 340)
+            }
+            .frame(maxHeight: 340, alignment: .top)
+            if !controller.message.isEmpty { statusLine(controller.message) }
+        }
+    }
+
+    private var deviceGroups: some View {
+        VStack(alignment: .leading, spacing: LayoutSpacing.s12) {
+            if model.isConnected {
+                SettingsSection(title: "Samsung ViewFinity S9") {
+                    deviceLevel(.brightness, name: "Samsung ViewFinity S9", value: model.brightness,
+                                maximum: 50, set: model.setBrightness)
+                    RowDivider()
+                    deviceLevel(.volume, name: "Samsung ViewFinity S9", value: model.volume,
+                                maximum: 100, set: model.setVolume)
+                }
+                .disabled(!model.isReadyForControls)
+            }
+            ForEach(controller.displays.filter {
+                controller.disconnected[$0.id] == nil && ($0.maximum != nil || $0.maximumVolume != nil)
+            }) { display in
+                SettingsSection(title: display.name) {
+                    if let value = display.brightness, let maximum = display.maximum, maximum > 0 {
+                        deviceLevel(.brightness, name: display.name, value: value, maximum: maximum) {
+                            controller.setBrightness($0, for: display.id)
+                        }
+                    }
+                    if let value = display.volume, let maximum = display.maximumVolume, maximum > 0 {
+                        if display.brightness != nil { RowDivider() }
+                        deviceLevel(.volume, name: display.name, value: value, maximum: maximum) {
+                            controller.setVolume($0, for: display.id)
+                        }
+                    }
+                }
+            }
+            if !controller.disconnected.isEmpty {
+                SettingsSection(title: "Màn hình đã ngắt") {
+                    ForEach(controller.disconnected.keys.sorted(), id: \.self) { id in
+                        let name = controller.disconnected[id] ?? "Màn hình"
+                        SettingsRow(title: name, icon: "monitor") {
+                            DSButton("Kết nối lại", size: .small) {
+                                controller.setConnected(true, uuid: id, name: name)
+                            }
+                            .accessibilityLabel("Kết nối lại \(name)")
+                        }
+                    }
+                }
+            }
+            if !hasBrightness && !hasVolume && controller.disconnected.isEmpty {
+                SettingsRow(title: "Chưa có điều khiển khả dụng", icon: "monitor")
+            }
+        }
+    }
+
+    private func deviceLevel(_ adjustment: Adjustment, name: String, value: Double, maximum: Double,
+                             set: @escaping (Double) -> Void) -> some View {
+        SettingsRow(title: adjustment.title, icon: adjustment.icon) {
+            SettingsValueSlider(
+                value: Binding(get: { min(maximum, max(0, value)) }, set: { set($0.rounded()) }),
+                in: 0...maximum, accessibilityLabel: "\(adjustment.title), \(name)",
+                sliderWidth: 128, readoutWidth: 40,
+                format: { "\(Int(($0 / maximum * 100).rounded()))%" }
+            )
+            .frame(width: 180)
+            .disabled(controller.yieldsToBetterDisplay)
         }
     }
 
@@ -162,11 +270,12 @@ struct MonitorPopoverView: View {
                         format: { "\(mixed ? "≈" : "")\(Int($0.rounded()))%" }
                     )
                     .frame(width: 144, alignment: .trailing)
+                    .disabled(model.isConnected && !model.isReadyForControls)
                     .help(mixed ? "Các màn hình đang khác mức. Số hiển thị là mức trung bình. Kéo để đặt cùng mức." : "Đặt cùng mức cho các màn hình khả dụng.")
                 }
                 DSIconButton(icon: "chevron-right", variant: .ghost,
                              accessibilityLabel: "Chỉnh \(adjustment.title.lowercased()) từng màn hình") {
-                    openSettings(adjustment.route)
+                    navigation.quickPage = .devices
                 }
             }
         }
@@ -181,6 +290,11 @@ struct MonitorPopoverView: View {
                 DSButton("Áp lại nét", icon: "rotate-ccw", size: .regular, action: model.refreshSharpness)
                     .disabled(!model.isReadyForControls || model.isSharpnessSetting || model.isPictureModeBusy)
                 Spacer(minLength: 0)
+                DSIconButton(icon: model.isMuted ? "volume-x" : "volume-2",
+                             variant: model.isMuted ? .accentSoft : .ghost,
+                             accessibilityLabel: model.isMuted ? "Bật tiếng Samsung" : "Tắt tiếng Samsung",
+                             action: model.toggleMute)
+                    .disabled(!model.isReadyForControls || model.isMuteBusy || controller.yieldsToBetterDisplay)
                 DSIconButton(icon: "power", variant: .ghost, accessibilityLabel: "Tắt Samsung S9") {
                     navigation.confirmsPowerOff.toggle()
                 }
@@ -316,7 +430,7 @@ struct MonitorPopoverView: View {
             guard let current, let limit, limit > 0 else { return nil }
             return current / limit * 100
         }
-        if model.isReadyForControls {
+        if model.isConnected {
             values.append(adjustment == .volume ? model.volume : model.brightness * 2)
         }
         return values.map { min(100, max(0, $0)) }

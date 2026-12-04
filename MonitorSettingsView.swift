@@ -37,6 +37,8 @@ struct MonitorSettingsView: View {
     @ObservedObject var model: MonitorModel
     @ObservedObject var controller: DisplayBrightnessController
     @Binding var route: MonitorSettingsRoute
+    @AppStorage(BetterDisplayIntegration.overrideKey) private var overridesBetterDisplay = false
+    @State private var accessibilityTrusted = AXIsProcessTrusted()
     @State private var editIP = ""
     @State private var disconnectTarget: DDCDisplay?
 
@@ -261,7 +263,7 @@ struct MonitorSettingsView: View {
                         title: "Tắt tiếng", icon: "volume-x", options: showDivider,
                         isOn: Binding(get: { model.isMuted }, set: { _ in model.toggleMute() })
                     )
-                    .disabled(!model.isReadyForControls || model.isMuteBusy)
+                    .disabled(!model.isReadyForControls || model.isMuteBusy || controller.yieldsToBetterDisplay)
                     choiceRow(
                         "Đầu ra", icon: "cable", value: model.speakerSelect,
                         options: [.init("Loa màn hình", value: "Internal"), .init("Thiết bị ngoài", value: "Receiver")],
@@ -449,25 +451,68 @@ struct MonitorSettingsView: View {
                     })
                 )
             }
-            if controller.keysRequested && !controller.keysEnabled {
-                let trusted = AXIsProcessTrusted()
-                SettingsBanner(
-                    icon: "triangle-alert",
-                    title: trusted ? "Đang chờ bộ nhận phím" : "Cần quyền Trợ năng",
-                    detail: trusted
-                        ? "Ứng dụng sẽ tự thử lại để bật phím điều khiển."
-                        : "Cho phép Samsung Monitor Control trong Cài đặt hệ thống. Phím sẽ tự bật sau khi macOS xác nhận.",
-                    tint: SettingsPalette.warn, bgColor: SettingsPalette.warnBg,
-                    textColor: SettingsPalette.warnText, actionTitle: trusted ? nil : "Mở Trợ năng…",
-                    action: trusted ? nil : openAccessibility
+            SettingsSection(title: "BetterDisplay") {
+                SettingsToggleRow(
+                    title: "Ghi đè BetterDisplay", icon: "monitor",
+                    detail: "Cho phép Samsung Monitor Control chỉnh độ sáng và âm lượng khi BetterDisplay đang chạy.",
+                    isOn: $overridesBetterDisplay
                 )
+                .onChange(of: overridesBetterDisplay) { _, _ in controller.updateBetterDisplayOwnership() }
+                RowDivider()
+                SettingsRow(title: "Đèn nền phần cứng S9", icon: "sun",
+                            detail: "Trong BetterDisplay Pro, chọn S9 → Control Integration → Shell script. Dùng dải 0–50 và định dạng %.0f.",
+                            options: .init(stackingControlBelowWidth: 510)) {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        DSButton("Sao chép lệnh đặt", size: .small) {
+                            copyCommand(BetterDisplayIntegration.brightnessCommands.set)
+                        }
+                        DSButton("Sao chép lệnh đọc", size: .small) {
+                            copyCommand(BetterDisplayIntegration.brightnessCommands.get)
+                        }
+                    }
+                }
             }
-            SettingsSection(title: "Phím điều khiển", trailing: controller.keysEnabled ? "Sẵn sàng" : nil) {
+            SettingsSection(title: "Quyền hệ thống") {
+                SettingsRow(title: "Trợ năng", icon: "accessibility",
+                            detail: accessibilityTrusted ? "macOS đã cấp quyền cho ứng dụng." : "Cần quyền này để nhận phím khi bạn dùng ứng dụng khác.") {
+                    HStack(spacing: 8) {
+                        DSBadge(text: accessibilityTrusted ? "Đã cấp" : "Chưa cấp",
+                                tone: accessibilityTrusted ? .success : .warning, size: .small, showDot: true)
+                        DSButton("Mở Trợ năng", size: .small, action: openAccessibility)
+                    }
+                }
+            }
+            SettingsSection(title: "Phím điều khiển", trailing: keyboardStatus) {
                 keyRow("Giảm / tăng độ sáng", icon: "sun", keys: ["F1", "F2"], divider: true)
                 keyRow("Tắt tiếng", icon: "volume-x", keys: ["F10"], divider: true)
                 keyRow("Giảm / tăng âm lượng", icon: "volume-2", keys: ["F11", "F12"], divider: false)
             }
         }
+        .task {
+            while !Task.isCancelled {
+                controller.updateBetterDisplayOwnership()
+                let trusted = AXIsProcessTrusted()
+                if trusted != accessibilityTrusted || (!trusted && controller.keysEnabled) {
+                    accessibilityTrusted = trusted
+                    if !trusted { controller.stopListeningForKeys() }
+                    if controller.keysRequested { controller.startListeningForKeys() }
+                }
+                do { try await Task.sleep(for: .seconds(1)) }
+                catch { return }
+            }
+        }
+    }
+
+    private var keyboardStatus: String {
+        if !controller.keysRequested { return "Đang tắt" }
+        if controller.yieldsToBetterDisplay { return "Đã nhường BetterDisplay" }
+        if !accessibilityTrusted { return "Chờ quyền Trợ năng" }
+        return controller.keysEnabled ? "Đang nhận phím" : "Đang chờ bộ nhận phím"
+    }
+
+    private func copyCommand(_ command: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
     }
 
     private func openAccessibility() {
@@ -504,6 +549,7 @@ struct MonitorSettingsView: View {
                 }
                 return current.formatted(.number.precision(.fractionLength(0)))
             }
+            .disabled(percent && controller.yieldsToBetterDisplay)
         }
     }
 

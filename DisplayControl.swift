@@ -1,7 +1,28 @@
 import Cocoa
 import ApplicationServices
+import Combine
 
-struct DDCDisplay: Identifiable {
+enum BetterDisplayIntegration {
+    static let bundleIdentifier = "pro.betterdisplay.BetterDisplay"
+
+    static var isRunning: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+            .contains { !$0.isTerminated }
+    }
+
+    static let overrideKey = "overrideBetterDisplay"
+    static var yieldsControl: Bool {
+        !UserDefaults.standard.bool(forKey: overrideKey) && isRunning
+    }
+
+    static var brightnessCommands: (set: String, get: String) {
+        let path = getScriptPath().replacingOccurrences(of: "'", with: "'\\''")
+        let command = "/usr/bin/python3 '\(path)'"
+        return ("\(command) set [*:VALUE:*]", "\(command) get")
+    }
+}
+
+struct DDCDisplay: Identifiable, Codable {
     let id: String
     let name: String
     var brightness: Double?
@@ -35,6 +56,21 @@ final class DisplayBrightnessController: ObservableObject {
         didSet { UserDefaults.standard.set(selectedID, forKey: "brightnessTarget") }
     }
     @Published var keysEnabled = false
+    @Published private(set) var yieldsToBetterDisplay = BetterDisplayIntegration.yieldsControl
+    private var betterDisplayLaunchObserver: NSObjectProtocol?
+    private var betterDisplayWasRunning = BetterDisplayIntegration.yieldsControl
+    private struct HardwareKey {
+        let target: String
+        let direction: Double
+        let isVolume: Bool
+        let isMute: Bool
+    }
+
+    private var handoffDeadline: Date?
+    private var handoffKeys: [HardwareKey] = []
+    private var handoffRetry: DispatchWorkItem?
+    var refreshSamsungAfterBetterDisplay: (() -> Void)?
+    private var betterDisplayObserver: NSObjectProtocol?
     @Published var keysRequested = UserDefaults.standard.bool(forKey: "brightnessKeysEnabled")
     private let queue = DispatchQueue(label: "com.hieutran.monitor.ddc", qos: .userInitiated)
     private var pendingWrites: [String: DispatchWorkItem] = [:]
@@ -146,7 +182,14 @@ final class DisplayBrightnessController: ObservableObject {
         }
     }
 
-    init() {
+    init(recoversDisplays: Bool = true) {
+        let workspace = NSWorkspace.shared.notificationCenter
+        betterDisplayLaunchObserver = workspace.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in self?.betterDisplayChanged(notification) }
+        betterDisplayObserver = workspace.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in self?.betterDisplayChanged(notification) }
         var online = [UInt32](repeating: 0, count: 64)
         var count: UInt32 = 0
         if CGGetOnlineDisplayList(64, &online, &count) == .success {
@@ -156,12 +199,32 @@ final class DisplayBrightnessController: ObservableObject {
                 }
             }
         }
-        recoveryPending = Set(disconnected.keys)
+        if recoversDisplays { recoveryPending = Set(disconnected.keys) }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
         for delay in [1.0, 4, 10, 25] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.recoverDisconnected() }
         }
-        refresh()
+        let topology = online.prefix(Int(count)).sorted()
+        if !BetterDisplayIntegration.isRunning,
+           let snapshot = UserDefaults.standard.data(forKey: "ddcStatusSnapshot"),
+           let cached = try? JSONDecoder().decode(DDCStatusSnapshot.self, from: snapshot),
+           cached.topology == topology, abs(cached.time.timeIntervalSinceNow) < 30 {
+            displays = cached.displays
+        } else {
+            refresh()
+        }
+    }
+
+    private struct DDCStatusSnapshot: Codable {
+        let topology: [UInt32]
+        let time: Date
+        let displays: [DDCDisplay]
+    }
+
+    deinit {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        if let betterDisplayLaunchObserver { NSWorkspace.shared.notificationCenter.removeObserver(betterDisplayLaunchObserver) }
+        if let betterDisplayObserver { NSWorkspace.shared.notificationCenter.removeObserver(betterDisplayObserver) }
     }
 
     var selectedDisplay: DDCDisplay? { displays.first { $0.id == selectedID } }
@@ -191,6 +254,10 @@ final class DisplayBrightnessController: ObservableObject {
     func refresh() {
         guard !scanning else { return }
         scanning = true
+        var ids = [UInt32](repeating: 0, count: 64)
+        var count: UInt32 = 0
+        CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count)
+        let topology = ids.prefix(Int(count)).sorted()
         queue.async { [weak self] in
             guard let self else { return }
             let listed = DDCOutput.displays(self.command(["display", "list"]))
@@ -204,18 +271,21 @@ final class DisplayBrightnessController: ObservableObject {
             }
             DispatchQueue.main.async {
                 self.displays = result
+                let snapshot = DDCStatusSnapshot(topology: topology, time: Date(), displays: result)
+                UserDefaults.standard.set(try? JSONEncoder().encode(snapshot), forKey: "ddcStatusSnapshot")
                 self.scanning = false
             }
         }
     }
 
     func setBrightness(_ value: Double, for id: String) {
-        guard let index = displays.firstIndex(where: { $0.id == id }), let maximum = displays[index].maximum else { return }
+        guard !BetterDisplayIntegration.yieldsControl, let index = displays.firstIndex(where: { $0.id == id }), let maximum = displays[index].maximum else { return }
+        UserDefaults.standard.removeObject(forKey: "ddcStatusSnapshot")
         let target = min(maximum, max(0, value.rounded()))
         displays[index].brightness = target
         pendingWrites[id]?.cancel()
         let task = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, !BetterDisplayIntegration.yieldsControl else { return }
             let write = self.command(["display", id, "set", "luminance", String(Int(target))])
             let readback = DDCOutput.number(self.command(["display", id, "get", "luminance"]))
             DispatchQueue.main.async {
@@ -234,8 +304,7 @@ final class DisplayBrightnessController: ObservableObject {
         queue.asyncAfter(deadline: .now() + 0.15, execute: task)
     }
 
-    func changeBrightness(direction: Double) {
-        guard let target = targetAtPointer() else { return }
+    private func changeBrightness(direction: Double, target: String) {
         if target == "samsung", samsungAvailable?() == true {
             let value = min(50, max(0, (samsungValue?() ?? 0) + direction * 3))
             samsungAction?(value)
@@ -245,13 +314,14 @@ final class DisplayBrightnessController: ObservableObject {
     }
 
     func setVolume(_ value: Double, for id: String) {
-        guard let index = displays.firstIndex(where: { $0.id == id }), let maximum = displays[index].maximumVolume else { return }
+        guard !BetterDisplayIntegration.yieldsControl, let index = displays.firstIndex(where: { $0.id == id }), let maximum = displays[index].maximumVolume else { return }
+        UserDefaults.standard.removeObject(forKey: "ddcStatusSnapshot")
         let target = min(maximum, max(0, value.rounded()))
         displays[index].volume = target
         let key = "volume:\(id)"
         pendingWrites[key]?.cancel()
         let task = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, !BetterDisplayIntegration.yieldsControl else { return }
             _ = self.command(["display", id, "set", "volume", String(Int(target))])
             let actual = DDCOutput.number(self.command(["display", id, "get", "volume"]))
             DispatchQueue.main.async {
@@ -265,8 +335,7 @@ final class DisplayBrightnessController: ObservableObject {
         queue.asyncAfter(deadline: .now() + 0.15, execute: task)
     }
 
-    func changeVolume(direction: Double, mute: Bool = false) {
-        guard let target = targetAtPointer() else { return }
+    private func changeVolume(direction: Double, mute: Bool, target: String) {
         if target == "samsung", samsungAvailable?() == true {
             if mute { samsungMute?() }
             else { samsungVolumeAction?(min(100, max(0, (samsungVolume?() ?? 0) + direction * 6))) }
@@ -278,6 +347,86 @@ final class DisplayBrightnessController: ObservableObject {
     func enableKeys(prompt: Bool = true) {
         keysRequested = true
         UserDefaults.standard.set(true, forKey: "brightnessKeysEnabled")
+        startListeningForKeys(prompt: prompt)
+    }
+
+    private func betterDisplayChanged(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.bundleIdentifier == BetterDisplayIntegration.bundleIdentifier else { return }
+        updateBetterDisplayOwnership()
+    }
+
+    func updateBetterDisplayOwnership() {
+        let yielding = BetterDisplayIntegration.yieldsControl
+        if yieldsToBetterDisplay != yielding {
+            yieldsToBetterDisplay = yielding
+            betterDisplayWasRunning = yielding
+            if yielding { cancelHandoff() }
+            else { refreshAfterBetterDisplay() }
+        }
+    }
+
+    private func refreshAfterBetterDisplay() {
+        betterDisplayWasRunning = false
+        handoffDeadline = Date().addingTimeInterval(12)
+        refreshSamsungAfterBetterDisplay?()
+        refresh()
+    }
+
+    private func cancelHandoff() {
+        handoffRetry?.cancel()
+        handoffRetry = nil
+        handoffDeadline = nil
+        handoffKeys.removeAll()
+    }
+
+    private func apply(_ key: HardwareKey) -> Bool {
+        let display = displays.first { $0.id == key.target }
+        let available = key.target == "samsung" ? samsungAvailable?() == true
+            : (key.isVolume ? display?.volume != nil : display?.brightness != nil)
+        guard available, (key.target == "samsung" || handoffDeadline == nil || !scanning) else { return false }
+        if key.isVolume { changeVolume(direction: key.direction, mute: key.isMute, target: key.target) }
+        else { changeBrightness(direction: key.direction, target: key.target) }
+        return true
+    }
+
+    private func handle(_ key: HardwareKey) -> Bool {
+        guard !BetterDisplayIntegration.yieldsControl else {
+            betterDisplayWasRunning = true
+            cancelHandoff()
+            return false
+        }
+        if betterDisplayWasRunning { refreshAfterBetterDisplay() }
+        guard let deadline = handoffDeadline, Date() < deadline else {
+            cancelHandoff()
+            return apply(key)
+        }
+        if handoffKeys.isEmpty && apply(key) { return true }
+        guard handoffKeys.count < 16 else { return false }
+        handoffKeys.append(key)
+        if handoffRetry == nil { retryHandoffKeys() }
+        return true
+    }
+
+    private func retryHandoffKeys() {
+        guard keysEnabled, !BetterDisplayIntegration.yieldsControl,
+              let deadline = handoffDeadline, Date() < deadline else {
+            cancelHandoff()
+            return
+        }
+        let pending = handoffKeys
+        handoffKeys = pending.filter { !apply($0) }
+        guard !handoffKeys.isEmpty else {
+            handoffRetry = nil
+            return
+        }
+        let retry = DispatchWorkItem { [weak self] in self?.retryHandoffKeys() }
+        handoffRetry = retry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: retry)
+    }
+
+    func startListeningForKeys(prompt: Bool = false) {
+        guard keysRequested else { return }
         guard eventTap == nil else { keysEnabled = true; return }
         let shouldPrompt = prompt && !didPromptForKeys
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: shouldPrompt] as CFDictionary
@@ -287,7 +436,7 @@ final class DisplayBrightnessController: ObservableObject {
             if permissionTimer == nil {
                 permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
                     guard let self else { return }
-                    if AXIsProcessTrusted() { self.enableKeys(prompt: false) }
+                    if AXIsProcessTrusted() { self.startListeningForKeys() }
                 }
             }
             return
@@ -316,27 +465,22 @@ final class DisplayBrightnessController: ObservableObject {
             } else if type.rawValue == 14, let nsEvent = NSEvent(cgEvent: event), nsEvent.subtype.rawValue == 8 {
                 let key = (nsEvent.data1 >> 16) & 0xffff
                 let state = (nsEvent.data1 >> 8) & 0xff
-                if (key == 2 || key == 3), state == 0x0a { direction = key == 2 ? 1 : -1 }
-                else if key == 2 || key == 3 { return nil }
+                guard state == 0x0a else { return Unmanaged.passUnretained(event) }
+                if key == 2 || key == 3 { direction = key == 2 ? 1 : -1 }
                 if [0, 1, 7].contains(key) {
                     volumeKey = true
                     muteKey = key == 7
-                    if state == 0x0a { direction = key == 0 ? 1 : -1 }
-                    else { return nil }
+                    direction = key == 0 ? 1 : -1
                 }
             }
             guard let direction else { return Unmanaged.passUnretained(event) }
-            let display = owner.displays.first { $0.id == target }
-            guard target == "samsung" ? owner.samsungAvailable?() == true : (volumeKey ? display?.volume != nil : display?.brightness != nil) else { return Unmanaged.passUnretained(event) }
-            // The tap is scheduled on the main run loop, like the observable model.
-            if volumeKey { owner.changeVolume(direction: direction, mute: muteKey) }
-            else { owner.changeBrightness(direction: direction) }
-            return nil
+            let key = HardwareKey(target: target, direction: direction, isVolume: volumeKey, isMute: muteKey)
+            return owner.handle(key) ? nil : Unmanaged.passUnretained(event)
         }, userInfo: pointer)
         guard let eventTap else {
             message = "Trợ năng đã được cấp nhưng macOS chưa cho tạo bộ bắt phím. App sẽ thử lại tự động."
             if permissionTimer == nil {
-                permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.enableKeys(prompt: false) }
+                permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.startListeningForKeys() }
             }
             return
         }
@@ -346,16 +490,20 @@ final class DisplayBrightnessController: ObservableObject {
         keysEnabled = true
         permissionTimer?.invalidate()
         permissionTimer = nil
-        UserDefaults.standard.set(true, forKey: "brightnessKeysEnabled")
         message = "F1/F2: độ sáng · F10–F12: âm lượng. Điều khiển màn hình dưới con trỏ."
     }
 
     func disableKeys() {
         keysRequested = false
+        UserDefaults.standard.set(false, forKey: "brightnessKeysEnabled")
+        stopListeningForKeys()
+    }
+
+    func stopListeningForKeys() {
+        cancelHandoff()
         permissionTimer?.invalidate()
         permissionTimer = nil
         keysEnabled = false
-        UserDefaults.standard.set(false, forKey: "brightnessKeysEnabled")
         if let eventTap { CGEvent.tapEnable(tap: eventTap, enable: false); CFMachPortInvalidate(eventTap) }
         if let eventSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), eventSource, .commonModes) }
         eventTap = nil

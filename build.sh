@@ -49,7 +49,8 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 echo "==> Đóng gói ứng dụng và tài nguyên SettingsDesignKit..."
-install -m 755 "${BIN_DIR}/SamsungMonitorControl" "${MACOS_DIR}/${APP_NAME}"
+xcrun swiftc -O -target "$(uname -m)-apple-macosx14.0" Agent/main.swift DisplayControl.swift MonitorModel.swift -o "${MACOS_DIR}/${APP_NAME}"
+install -m 755 "${BIN_DIR}/SamsungMonitorControl" "${MACOS_DIR}/SamsungMonitorUI"
 install -m 755 samsung_ipc.py "${RESOURCES_DIR}/samsung_ipc.py"
 install -m 755 vendor/m1ddc/m1ddc "${RESOURCES_DIR}/m1ddc"
 install -m 644 vendor/m1ddc/LICENSE "${RESOURCES_DIR}/m1ddc-LICENSE"
@@ -71,9 +72,9 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0</string>
+    <string>2.1.0</string>
     <key>CFBundleVersion</key>
-    <string>2.0.0</string>
+    <string>2.1.0</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -86,6 +87,7 @@ PLIST
 
 echo "==> Ký và kiểm tra ứng dụng..."
 codesign --force --sign "$SIGNING_IDENTITY" "${RESOURCES_DIR}/m1ddc"
+codesign --force --identifier com.hieutran.samsungmonitorcontrol --sign "$SIGNING_IDENTITY" "${MACOS_DIR}/SamsungMonitorUI"
 codesign --force --sign "$SIGNING_IDENTITY" "$STAGED_APP"
 codesign --verify --deep --strict "$STAGED_APP"
 rm -rf "$BUILT_APP"
@@ -100,6 +102,7 @@ echo "==> Cài bản mới vào /Applications..."
 INSTALL_DIR="$(mktemp -d "/Applications/.SamsungMonitorControl-install.XXXXXX")"
 ditto "$BUILT_APP" "${INSTALL_DIR}/${APP_FILENAME}"
 codesign --verify --deep --strict "${INSTALL_DIR}/${APP_FILENAME}"
+killall SamsungMonitorUI 2>/dev/null || true
 killall "$APP_NAME" 2>/dev/null || true
 if [ -e "$TARGET_APP" ]; then
     mv "$TARGET_APP" "${INSTALL_DIR}/Previous.app"

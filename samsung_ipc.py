@@ -269,6 +269,19 @@ def set_sharpness(value):
     return int(result.get("sharpness", val))
 
 
+def restore_sharpness(target, expected_host, force=False):
+    """Set sharpness on the intended monitor and verify the reported setting."""
+    if HOST != expected_host:
+        raise IPCError("Địa chỉ màn hình đã đổi")
+    actual = get_sharpness() if not force else None
+    if actual != target:
+        set_sharpness(target)
+        actual = get_sharpness()
+    if actual != target:
+        raise IPCError(f"Màn hình trả về độ nét {actual}, cần {target}")
+    return actual
+
+
 def refresh_sharpness(target):
     """Nudge one step, always attempt restoration, then verify the saved target."""
     target = int(target)
@@ -678,6 +691,11 @@ def main():
     p_sharp = sub.add_parser("sharpness", help="Đọc hoặc đặt độ sắc nét (0-20)")
     p_sharp.add_argument("value", nargs="?", type=int, help="Độ sắc nét 0-20")
 
+    p_restore = sub.add_parser("restore-sharpness", help="Đặt và xác nhận độ nét trên màn hình đã lưu")
+    p_restore.add_argument("value", type=int, choices=range(21), metavar="0..20")
+    p_restore.add_argument("host")
+    p_restore.add_argument("--force", action="store_true")
+
     p_refresh = sub.add_parser("refresh-sharpness", help="Chỉnh lệch độ nét 1 mức rồi khôi phục")
     p_refresh.add_argument("value", type=int, choices=range(21), metavar="0..20", help="Mức độ nét cần giữ")
 
@@ -770,6 +788,8 @@ def main():
                 print(set_sharpness(args.value))
             else:
                 print(get_sharpness())
+        elif args.cmd == "restore-sharpness":
+            print(restore_sharpness(args.value, args.host, args.force))
         elif args.cmd == "refresh-sharpness":
             print(refresh_sharpness(args.value))
         elif args.cmd == "color":

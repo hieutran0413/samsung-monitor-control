@@ -14,6 +14,14 @@
 
 Kiểm tra khi bàn giao gồm mở menu với các màn hình khả dụng, vào đúng mục cài đặt từ mỗi lối tắt và kiểm tra trạng thái mất kết nối. Việc chỉnh giá trị, điều khiển Samsung và khôi phục DDC cần kiểm tra với màn hình thật.
 
+### Popover · cập nhật 2026-12-04
+
+Ảnh người dùng cho thấy khi S9 mất kết nối, hai hàng điều chỉnh đều lặp lại trạng thái trống, còn thao tác xử lý nằm sau nút mũi tên. Khi có thiết bị, mũi tên sang Cài đặt cũng làm gián đoạn việc chỉnh nhanh. Popover mới ưu tiên theo công việc:
+
+- **Điều chỉnh chung** chỉ hiện độ sáng và âm lượng mà ít nhất một thiết bị đang hỗ trợ.
+- **Samsung ViewFinity S9** gom nguồn vào, Remote, áp lại độ nét, tắt tiếng và tắt màn hình. Khi mất kết nối, nhóm này chuyển sang kiểm tra lại hoặc ghép nối.
+- **Từng màn hình** mở ngay trong popover. Slider được nhóm theo thiết bị, và màn DDC đã ngắt có nút kết nối lại. Cấu hình hình ảnh chi tiết, quyền phím tắt và ngắt màn DDC vẫn ở cửa sổ Cài đặt.
+
 ## Lịch sử bản 1.0 · 2026-10-18
 
 ### Recovery và khả năng tương tác — cập nhật 2026-10-18

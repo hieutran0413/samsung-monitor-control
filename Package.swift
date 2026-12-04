@@ -25,10 +25,10 @@ let package = Package(
             ],
             path: ".",
             exclude: [
-                "README.md", "build.sh", "deep_scan.py", "docs", "probe_api.py",
+                "Agent", "README.md", "build.sh", "deep_scan.py", "docs", "probe_api.py",
                 "samsung_ipc.py", "tests", "vendor"
             ] + generatedDirectories,
-            sources: ["main.swift", "DisplayControl.swift", "MonitorViews.swift", "MonitorSettingsView.swift"]
+            sources: ["main.swift", "MonitorModel.swift", "DisplayControl.swift", "MonitorViews.swift", "MonitorSettingsView.swift"]
         )
     ],
     swiftLanguageModes: [.v5]
