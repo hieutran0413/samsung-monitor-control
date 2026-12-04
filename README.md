@@ -4,6 +4,14 @@ Control the hardware backlight, audio, and picture settings of a Samsung ViewFin
 
 [Download Samsung Monitor Control 2.0 for Apple silicon](https://github.com/hieutran0413/samsung-monitor-control/releases/download/v2.0.0/Samsung-Monitor-Control-2.0-macOS-arm64.zip)
 
+## Screenshots
+
+<img src="docs/images/menu-bar.png" alt="Menu bar panel with shared brightness and volume sliders and Samsung remote controls" width="382">
+
+<img src="docs/images/display-settings.png" alt="Display settings with individual brightness controls for a Samsung ViewFinity S9 and an LG UltraFine" width="800">
+
+*App interface shown with sample display data.*
+
 ## Install and pair your S9
 
 The downloadable build requires **macOS 14 or later**, an **Apple silicon Mac**, and `/usr/bin/python3`. If macOS prompts you to install the Command Line Tools when you run `/usr/bin/python3 --version`, complete that installation first.
