@@ -193,7 +193,7 @@ Xem hình ảnh và hướng dẫn chi tiết tại [Tài liệu BetterDisplay I
 
 ## 🛠️ Biên dịch và cài đặt ứng dụng Menu Bar
 
-Nếu bạn muốn có một app menu bar riêng biệt chạy native bằng Swift:
+Ứng dụng dùng SettingsDesignKit và cần macOS 14 trở lên cùng bộ công cụ Swift 6 trở lên. Đặt checkout SettingsDesignKit cạnh thư mục dự án hoặc truyền đường dẫn qua biến môi trường `SETTINGS_DESIGN_KIT_PATH`.
 
 1. Di chuyển vào thư mục dự án và cấp quyền thực thi cho script:
    ```bash
@@ -206,12 +206,9 @@ Nếu bạn muốn có một app menu bar riêng biệt chạy native bằng Swi
    ./build.sh
    ```
 
-Script sẽ tự động:
-- Biên dịch mã nguồn Swift tối ưu hóa (`-O`).
-- Đóng gói cấu trúc `Samsung Monitor Control.app`.
-- Thêm `NSLocalNetworkUsageDescription` vào `Info.plist` (tránh lỗi No route to host trên macOS 15 Sequoia).
-- Ký số ad-hoc code-signing (`codesign --force --deep --sign -`).
-- Chép vào thư mục `/Applications/` và khởi chạy ngay lập tức.
+Script biên dịch bản release bằng SwiftPM, đóng gói tài nguyên SettingsDesignKit cùng các công cụ điều khiển, ký bằng chứng chỉ Apple Development nếu có, rồi cài vào `/Applications` và mở app. Có thể chỉ định chứng chỉ bằng `CODE_SIGN_IDENTITY`. Khi máy thiếu chứng chỉ, script dùng chữ ký ad-hoc.
+
+Dùng `./build.sh --build-only` để tạo `build/Samsung Monitor Control.app` và giữ nguyên bản đã cài.
 
 ---
 
@@ -230,7 +227,7 @@ Script sẽ tự động:
   ```bash
   python3 samsung_ipc.py set-host <IP_MỚI>
   ```
-  Hoặc bấm biểu tượng **bánh răng cài đặt** trên ứng dụng Menu Bar để lưu IP mới và bấm Pair lại.
+  Hoặc mở **Cài đặt** từ menu bar, vào mục **Kết nối** để cập nhật địa chỉ IP và ghép nối lại.
 
 ---
 

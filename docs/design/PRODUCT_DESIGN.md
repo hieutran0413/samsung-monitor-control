@@ -1,6 +1,20 @@
 # Samsung Monitor Control — Product Design
 
-Version 1.0 · 2026-10-18 · macOS menu bar utility
+## Bản 2.0 · 2026-12-04
+
+Ứng dụng dùng SettingsDesignKit cho menu bar và cửa sổ cài đặt. Samsung ViewFinity S9 vẫn có remote và các điều khiển riêng. Màn DDC xuất hiện theo khả năng đọc của từng thiết bị.
+
+| Việc cần làm | Vị trí |
+| --- | --- |
+| Đổi độ sáng hoặc âm lượng của các màn hình khả dụng cùng lúc | Hai slider trong menu bar. Khi các màn khác mức, số xấp xỉ là mức trung bình. |
+| Chỉnh riêng từng màn hình | Nút mũi tên cạnh slider mở thẳng **Màn hình** hoặc **Âm thanh** trong Cài đặt. |
+| Dùng remote hoặc áp lại độ nét Samsung | Nhóm **Samsung ViewFinity S9** trong menu bar. Tắt S9 có bước xác nhận và chỉ dẫn bật lại. |
+| Ghép nối, đổi nguồn vào hoặc kiểm tra DDC | **Kết nối**. Mục **Màn hình** cho phép ngắt và kết nối lại màn DDC. |
+| Bật phím độ sáng và âm lượng theo con trỏ | **Phím tắt**. Phím điều hướng Samsung hoạt động trong Remote khi tùy chọn bàn phím được bật. |
+
+Kiểm tra khi bàn giao gồm mở menu với các màn hình khả dụng, vào đúng mục cài đặt từ mỗi lối tắt và kiểm tra trạng thái mất kết nối. Việc chỉnh giá trị, điều khiển Samsung và khôi phục DDC cần kiểm tra với màn hình thật.
+
+## Lịch sử bản 1.0 · 2026-10-18
 
 ### Recovery và khả năng tương tác — cập nhật 2026-10-18
 
